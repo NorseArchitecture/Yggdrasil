@@ -23,8 +23,8 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Hosting.Web.Server references the WebAssembly client, which opts into native linking for the
-      # HyperCast/HyperUuid archives (WasmBuildNative), so the build needs wasm-tools. Same step as the
+      # Hosting.Web.Server references the WebAssembly client, which links the HyperCast/HyperUuid
+      # archives into its runtime (WasmBuildNative), so the build needs wasm-tools. Same step as the
       # shared ci-build-test.yml: the projects say which workloads they need.
       - name: Restore .NET workloads
         timeout-minutes: 5

@@ -47,9 +47,9 @@
 		<!-- RouteAttribute/ComponentBase for FixturePage.razor — every src/ RCL on this platform gets
 		     this transitively from Asgard's Abstractions.Components (the one project that actually
 		     carries this PackageReference), but this fixture has no NorseRef chain to ride in on;
-		     11.*-* mirrors Hosting.Web.Server.Tests's identical preview-package pin
+		     11.* mirrors Hosting.Web.Server.Tests's identical preview-package pin
 		     (Microsoft.AspNetCore.Mvc.Testing) for the same reason: a plain "*" float does not
 		     reliably resolve a prerelease-only package. -->
-		<PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.*-*" />
+		<PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.*" />
 	</ItemGroup>
 </Project>
