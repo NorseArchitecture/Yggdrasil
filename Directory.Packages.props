@@ -3,7 +3,7 @@
 		<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
 		<!-- Norse versions -->
 		<AsgardVersion>0.0.39</AsgardVersion>
-		<BragiVersion>0.0.16</BragiVersion>
+		<BragiVersion>0.0.17</BragiVersion>
 		<HeimdallVersion>0.0.26</HeimdallVersion>
 		<HiminbjorgVersion>0.0.29</HiminbjorgVersion>
 		<MidgardVersion>0.0.42</MidgardVersion>
