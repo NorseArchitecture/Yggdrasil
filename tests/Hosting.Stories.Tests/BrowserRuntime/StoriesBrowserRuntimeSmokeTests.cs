@@ -713,54 +713,6 @@ public sealed class StoriesBrowserRuntimeSmokeTests(StoriesBrowserFixture fixtur
 
 public sealed class StoriesBrowserEvidencePolicyTests
 {
-	const string OverflowError = """
-		page-error page=http://127.0.0.1:54321/?path=/story/authentication-login--default: Error: The custom event 'overflowchange' cannot have the same name as its browserEventName 'overflowchange'. Choose a different name for the custom event.
-		    at Object.registerCustomEventType (http://127.0.0.1:54321/_framework/blazor.web.ax9cgflnhi.js:1:60603)
-		    at Object.d [as Overflow] (http://127.0.0.1:54321/_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.lib.module.js:6004:5984)
-		    at A (http://127.0.0.1:54321/_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.lib.module.js:6004:9689)
-		""";
-	const string AccordionError = """
-		page-error page=http://127.0.0.1:54321/: Error: The event 'accordionchange' is already registered.
-		    at Object.registerCustomEventType (http://127.0.0.1:54321/_framework/blazor.web.ax9cgflnhi.js:1:60603)
-		    at Object.s [as Accordion] (http://127.0.0.1:54321/_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.lib.module.js:6004:3548)
-		""";
-
-	[Fact]
-	void Fluent_UI_registration_allowance_is_exact_and_bounded_per_message_type()
-	{
-		StoriesBrowserEvidencePolicy policy = new();
-
-		for (var runtime = 0; runtime < StoriesBrowserEvidencePolicy.MaxRegisteringRuntimes; runtime++)
-			policy.IsExpectedPageError(OverflowError).ShouldBeTrue();
-		policy.IsExpectedPageError(OverflowError).ShouldBeFalse();
-
-		for (var runtime = 0; runtime < StoriesBrowserEvidencePolicy.MaxRegisteringRuntimes; runtime++)
-			policy.IsExpectedPageError(AccordionError).ShouldBeTrue();
-		policy.IsExpectedPageError(AccordionError).ShouldBeFalse();
-	}
-
-	[Fact]
-	void Fluent_UI_registration_allowance_rejects_message_stack_alias_and_origin_near_misses()
-	{
-		StoriesBrowserEvidencePolicy policy = new();
-
-		policy.IsExpectedPageError(
-			OverflowError.Replace("Choose a different name", "Please choose a different name")).ShouldBeFalse();
-		policy.IsExpectedPageError(
-			OverflowError.Replace("[as Overflow]", "[as Accordion]")).ShouldBeFalse();
-		policy.IsExpectedPageError(
-			OverflowError.Replace("http://127.0.0.1:54321/_framework", "https://cdn.example.test/_framework"))
-			.ShouldBeFalse();
-		policy.IsExpectedPageError(
-			OverflowError.Replace(
-				"Microsoft.FluentUI.AspNetCore.Components.lib.module.js",
-				"other.lib.module.js")).ShouldBeFalse();
-		policy.IsExpectedPageError(
-			AccordionError.Replace("is already registered", "was already registered")).ShouldBeFalse();
-		policy.IsExpectedPageError(
-			AccordionError.Replace("[as Accordion]", "[as Overflow]")).ShouldBeFalse();
-	}
-
 	[Fact]
 	void Cold_checkpoint_requires_exactly_one_outer_and_one_canvas_bootstrap()
 	{

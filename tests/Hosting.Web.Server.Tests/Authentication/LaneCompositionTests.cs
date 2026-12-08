@@ -215,9 +215,8 @@ public sealed class LaneCompositionTests
 				page.Response -= RecordResponse;
 			}
 			// Same evidence policy as WebServerBrowserRuntimeSmokeTests: this is the identical composition
-			// root, so the same bounded FluentUI rc5 startup allowances (overflowchange/accordionchange,
-			// Web.Server CLAUDE.md) and the same once-only /_blazor/disconnect abort-on-teardown allowance
-			// apply here too -- not a second, parallel policy to keep in sync by hand.
+			// root, so the same once-only /_blazor/disconnect abort-on-teardown allowance applies here too --
+			// not a second, parallel policy to keep in sync by hand.
 		}, WebServerBrowserFixture.CreateEvidencePolicy());
 	}
 }

@@ -66,43 +66,9 @@ sealed class WebServerBrowserHostFixture : BrowserHostFixture<Program>
 		});
 }
 
-sealed class WebServerBrowserEvidencePolicy : BrowserEvidencePolicy
+sealed class WebServerBrowserEvidencePolicy() : BrowserEvidencePolicy("Web.Server InteractiveAuto startup")
 {
-	const string OverflowMessage =
-		"Error: The custom event 'overflowchange' cannot have the same name as its browserEventName 'overflowchange'. Choose a different name for the custom event.";
-	const string AccordionMessage = "Error: The event 'accordionchange' is already registered.";
-	const string FluentUiModulePath =
-		"/_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.lib.module.js:";
-	int _acceptedOverflowErrors;
-	int _acceptedAccordionErrors;
 	int _acceptedDisconnectFailures;
-
-	internal WebServerBrowserEvidencePolicy() :
-		base("Web.Server Fluent UI rc5 InteractiveAuto startup")
-	{
-	}
-
-	internal override bool IsExpectedPageError(string error)
-	{
-		// rc5 registers overflowchange under the same custom and browser names. Blazor rejects it
-		// before rc5 sets its one-time startup flag, so the next Server/WASM initializer retries at
-		// accordionchange and reports that already-completed registration. This page uses neither
-		// Accordion nor Overflow; the bounded signatures below are only for those two startup faults.
-		if (MatchesFluentUiRegistrationError(error, OverflowMessage, "Overflow"))
-		{
-			if (_acceptedOverflowErrors >= 2)
-				return false;
-			_acceptedOverflowErrors++;
-			return true;
-		}
-
-		if (!MatchesFluentUiRegistrationError(error, AccordionMessage, "Accordion"))
-			return false;
-		if (_acceptedAccordionErrors >= 2)
-			return false;
-		_acceptedAccordionErrors++;
-		return true;
-	}
 
 	internal override bool IsExpectedRequestFailure(IRequest request)
 	{
@@ -115,22 +81,5 @@ sealed class WebServerBrowserEvidencePolicy : BrowserEvidencePolicy
 
 		_acceptedDisconnectFailures++;
 		return true;
-	}
-
-	static bool MatchesFluentUiRegistrationError(string error, string message, string eventAlias)
-	{
-		var lines = error.Split('\n');
-		return lines.Length >= 3 &&
-			lines[0].StartsWith("page-error page=http://127.0.0.1:", StringComparison.Ordinal) &&
-			lines[0].EndsWith($": {message}", StringComparison.Ordinal) &&
-			lines[1].StartsWith(
-				"    at Object.registerCustomEventType (http://127.0.0.1:",
-				StringComparison.Ordinal) &&
-			lines[1].Contains("/_framework/blazor.web.", StringComparison.Ordinal) &&
-			lines[2].StartsWith("    at Object.", StringComparison.Ordinal) &&
-			lines[2].Contains(
-				$" [as {eventAlias}] (http://127.0.0.1:",
-				StringComparison.Ordinal) &&
-			lines[2].Contains(FluentUiModulePath, StringComparison.Ordinal);
 	}
 }

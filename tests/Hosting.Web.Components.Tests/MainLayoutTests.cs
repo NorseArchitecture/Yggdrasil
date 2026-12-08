@@ -14,7 +14,7 @@ public sealed class MainLayoutTests : BunitContext
 		JSInterop.Mode = JSRuntimeMode.Loose;
 		// MainLayout renders NavMenu, whose AuthorizeView needs a cascading auth state.
 		AddAuthorization().SetNotAuthorized();
-		// FluentUI v5 rc5 components read RendererInfo, which bUnit leaves unset by default -- without
+		// FluentUI v5 components read RendererInfo, which bUnit leaves unset by default -- without
 		// this, every render throws MissingRendererInfoException before any assertion runs. Touching
 		// Renderer seals the service collection, so this must stay the LAST line of setup.
 		Renderer.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));

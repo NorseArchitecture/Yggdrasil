@@ -43,70 +43,7 @@ sealed class StoriesBrowserHostFixture : BrowserHostFixture<Program>;
 // base BrowserEvidence collector already fails on any *unaccepted* first-party redirect, so once
 // this policy accepts none, an unexpected regression back to a redirecting reference still fails
 // loudly; there is no longer a dedicated law to encode here.
-sealed class StoriesBrowserEvidencePolicy() :
-	BrowserEvidencePolicy("Stories FluentUI custom-event registration allowance")
-{
-	// Confirmed live (Task 6, 2026-08-22): under Interactive Server, FluentUI's JS module
-	// double-registers two custom DOM events -- 'overflowchange' and 'accordionchange' -- once each
-	// per top-level Blazor Web document/circuit it attaches to (the outer catalog shell and every
-	// canvas iframe alike), because its module's afterWebStarted (SSR/prerender pass) and
-	// afterServerStarted (interactive pass) lifecycle callbacks both fire on the same page load.
-	// Reused (pooled) canvases that client-navigate in place, rather than mounting a fresh document,
-	// do not repeat this. This predates any Stories-authored FluentUI markup (BlazingStory ships
-	// none of its own either) and is cosmetic -- it never blocked rendering or interactivity in
-	// live verification. See Task 4's findings note for the WASM-mode precedent (overflow only).
-	const string OverflowMessage =
-		"Error: The custom event 'overflowchange' cannot have the same name as its browserEventName 'overflowchange'. Choose a different name for the custom event.";
-	const string AccordionMessage =
-		"Error: The event 'accordionchange' is already registered.";
-	const string FluentUiModulePath =
-		"/_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.lib.module.js:";
-	const string FrameworkScriptPathMarker = "/_framework/blazor.web.";
-
-	// Bound to AssertFrameLawAsync's own structural ceiling (preview.91 permits at most 7 live
-	// frames -- the outer shell plus PooledIFrame's 5-pool + 1-active canvas ceiling): every
-	// distinct top-level document/circuit this run can ever create contributes at most one of each
-	// message, so each message type is independently bounded by that same ceiling.
-	internal const int MaxRegisteringRuntimes = 7;
-
-	int _acceptedOverflowErrors;
-	int _acceptedAccordionErrors;
-
-	internal override bool IsExpectedPageError(string error)
-	{
-		if (MatchesRegistrationError(error, OverflowMessage, "Overflow"))
-		{
-			if (_acceptedOverflowErrors >= MaxRegisteringRuntimes)
-				return false;
-			_acceptedOverflowErrors++;
-			return true;
-		}
-		if (MatchesRegistrationError(error, AccordionMessage, "Accordion"))
-		{
-			if (_acceptedAccordionErrors >= MaxRegisteringRuntimes)
-				return false;
-			_acceptedAccordionErrors++;
-			return true;
-		}
-		return false;
-	}
-
-	internal static bool MatchesRegistrationError(string error, string expectedMessage, string expectedCallback)
-	{
-		var lines = error.Split('\n');
-		return lines.Length >= 3 &&
-			lines[0].StartsWith("page-error page=http://127.0.0.1:", StringComparison.Ordinal) &&
-			lines[0].EndsWith($": {expectedMessage}", StringComparison.Ordinal) &&
-			lines[1].StartsWith(
-				"    at Object.registerCustomEventType (http://127.0.0.1:",
-				StringComparison.Ordinal) &&
-			lines[1].Contains(FrameworkScriptPathMarker, StringComparison.Ordinal) &&
-			lines[1].Contains(".js:", StringComparison.Ordinal) &&
-			lines[2].StartsWith("    at Object.", StringComparison.Ordinal) &&
-			lines[2].Contains($" [as {expectedCallback}] (http://127.0.0.1:", StringComparison.Ordinal) &&
-			lines[2].Contains(FluentUiModulePath, StringComparison.Ordinal);
-	}
-}
+sealed class StoriesBrowserEvidencePolicy() : BrowserEvidencePolicy("Stories");
 
 sealed class StoriesRuntimeAudit : IDisposable
 {
