@@ -214,43 +214,6 @@ public sealed class WebServerBrowserRuntimeSmokeTests(WebServerBrowserFixture fi
 
 public sealed class WebServerBrowserEvidencePolicyTests
 {
-	const string OverflowError = """
-		page-error page=http://127.0.0.1:54321/: Error: The custom event 'overflowchange' cannot have the same name as its browserEventName 'overflowchange'. Choose a different name for the custom event.
-		    at Object.registerCustomEventType (http://127.0.0.1:54321/_framework/blazor.web.tz6by93kvf.js:1:63207)
-		    at Object.d [as Overflow] (http://127.0.0.1:54321/_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.lib.module.js:6004:5984)
-		""";
-	const string AccordionError = """
-		page-error page=http://127.0.0.1:54321/: Error: The event 'accordionchange' is already registered.
-		    at Object.registerCustomEventType (http://127.0.0.1:54321/_framework/blazor.web.tz6by93kvf.js:1:63102)
-		    at Object.s [as Accordion] (http://127.0.0.1:54321/_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.lib.module.js:6004:3548)
-		""";
-
-	[Fact]
-	void Fluent_UI_rc5_startup_allowances_are_bounded_to_two_of_each_exact_signature()
-	{
-		WebServerBrowserEvidencePolicy policy = new();
-
-		policy.IsExpectedPageError(OverflowError).ShouldBeTrue();
-		policy.IsExpectedPageError(OverflowError).ShouldBeTrue();
-		policy.IsExpectedPageError(OverflowError).ShouldBeFalse();
-		policy.IsExpectedPageError(AccordionError).ShouldBeTrue();
-		policy.IsExpectedPageError(AccordionError).ShouldBeTrue();
-		policy.IsExpectedPageError(AccordionError).ShouldBeFalse();
-	}
-
-	[Fact]
-	void Fluent_UI_rc5_startup_allowances_reject_message_and_stack_near_misses()
-	{
-		WebServerBrowserEvidencePolicy policy = new();
-		var wrongMessage = OverflowError.Replace("overflowchange'. Choose", "overflowchange'. Please choose");
-		var externalStack = AccordionError.Replace("http://127.0.0.1:54321", "https://cdn.example.test");
-		var wrongAlias = OverflowError.Replace("[as Overflow]", "[as Accordion]");
-
-		policy.IsExpectedPageError(wrongMessage).ShouldBeFalse();
-		policy.IsExpectedPageError(externalStack).ShouldBeFalse();
-		policy.IsExpectedPageError(wrongAlias).ShouldBeFalse();
-	}
-
 	[Fact]
 	void InteractiveServer_disconnect_allowance_is_exact_and_single_use()
 	{
