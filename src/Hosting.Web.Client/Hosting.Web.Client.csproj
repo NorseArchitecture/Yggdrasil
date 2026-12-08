@@ -39,6 +39,7 @@
 			<Repo>Mimir</Repo>
 		</NorseRef>
 		<PackageReference Include="Grpc.Net.Client" />
+		<PackageReference Include="Grpc.Net.Client.Web" />
 		<!-- Pull CPM versions of Norse.Primitives (Svartalfheim) -->
 		<PackageReference Include="HyperCast" />
 		<PackageReference Include="HyperUuid" />

@@ -2,6 +2,7 @@ using System.Net;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 using Grpc.Net.Client;
+using Grpc.Net.Client.Web;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Norse.Infrastructure.Web.Client.Grpc;
@@ -16,7 +17,7 @@ enum WireLane
 	Grpc,
 
 	/// <summary>
-	///     Midgard's <see cref="GrpcWebCallInvoker" /> over a plain <see cref="HttpClient" />, speaking gRPC-Web, exactly as
+	///     A <see cref="GrpcChannel" /> over <see cref="GrpcWebHandler" />, speaking gRPC-Web, exactly as
 	///     the WASM client composes it (<c>Hosting.Web.Client/Program.cs</c>); the jar stands in for the browser's
 	///     credentialed fetch.
 	/// </summary>
@@ -48,14 +49,16 @@ sealed class WireSession : IDisposable
 		_pages = factory.CreateDefaultClient(Origin, new CookieContainerHandler(jar));
 		if (lane is WireLane.GrpcWeb)
 		{
-#pragma warning disable CA2000 // The client owns its handler (disposeHandler) and the session owns the client.
-			HttpClient client = new(new CookieContainerHandler(jar) { InnerHandler = factory.Server.CreateHandler() }, true)
+#pragma warning disable CA2000 // The channel owns its handler chain and the session owns the channel.
+			var channel = GrpcChannel.ForAddress(Origin, new GrpcChannelOptions
 			{
-				BaseAddress = Origin
-			};
+				HttpHandler = new GrpcWebHandler(
+					GrpcWebMode.GrpcWeb,
+					new CookieContainerHandler(jar) { InnerHandler = factory.Server.CreateHandler() })
+			});
 #pragma warning restore CA2000
-			_transport = client;
-			_invoker = Authorized(new GrpcWebCallInvoker(client), bearer).Intercept(new OutcomeClientInterceptor());
+			_transport = channel;
+			_invoker = Authorized(channel.CreateCallInvoker(), bearer).Intercept(new OutcomeClientInterceptor());
 		}
 		else
 		{

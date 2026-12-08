@@ -1,9 +1,10 @@
+using Grpc.Net.Client;
+using Grpc.Net.Client.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Norse.AuthN.Components;
 using Norse.Hosting.Web.Client;
 using Norse.Hosting.Web.Components;
 using Norse.Infrastructure.Components.Theme.FluentUI;
-using Norse.Infrastructure.Web.Client.Grpc;
 
 // <summary>
 // ARCHITECTURE NOTE — READ BEFORE ADDING CODE HERE
@@ -47,26 +48,21 @@ builder.Services
 	.AddNorseAppShellLayout();
 
 // gRPC-Web rides ordinary HTTP/1.1 — no HTTP/2-specific configuration needed in the browser.
-// One invoker, not one per service: every Norse gRPC service this client talks to (IAuthenticationService,
+// One channel, not one per service: every Norse gRPC service this client talks to (IAuthenticationService,
 // IIdentityService, IReferenceService) is hosted in the same Hosting.Web.Server process at the same base
 // address, and AddNorseGrpcClients (Midgard's generated client wiring) registers a proxy for every
-// contract it discovers in this compilation over the single invoker handed to it.
-//
-// GrpcWebCallInvoker (Midgard) instead of GrpcChannel, deliberately: Grpc.Net.Client's
-// BalancerHttpHandler/Subchannel connect path performs a SemaphoreSlim.Wait(0) that the net11-preview
-// single-threaded WASM runtime rejects with PlatformNotSupportedException inside a fire-and-forget
-// task — every channel-based call parks forever without dispatching (root-caused 2026-08-05).
-// EXIT CONDITION: at each .NET 11 preview/RC/GA bump and each GrpcVersion bump, swap this back to
-// GrpcChannel.ForAddress(...).CreateCallInvoker() and run the Playwright smoke — the day it
-// dispatches, delete GrpcWebCallInvoker and this note.
-#pragma warning disable CA2000 // The invoker owns the HttpClient for the application's lifetime — WASM hosts never tear it down.
-GrpcWebCallInvoker norseInvoker =
-	new(new HttpClient(new BrowserCredentialsHandler { InnerHandler = new HttpClientHandler() })
+// contract it discovers in this compilation over the single channel handed to it.
+#pragma warning disable CA2000 // The channel owns its handler chain for the application's lifetime — WASM hosts never tear it down.
+var norseChannel = GrpcChannel.ForAddress(
+	builder.HostEnvironment.BaseAddress,
+	new GrpcChannelOptions
 	{
-		BaseAddress = new Uri(builder.HostEnvironment.BaseAddress)
+		HttpHandler = new GrpcWebHandler(
+			GrpcWebMode.GrpcWeb,
+			new BrowserCredentialsHandler { InnerHandler = new HttpClientHandler() })
 	});
 #pragma warning restore CA2000
-builder.Services.AddNorseGrpcClients(norseInvoker); // generated, Task 14
+builder.Services.AddNorseGrpcClients(norseChannel); // generated, Task 14
 
 await builder
 	.Build()

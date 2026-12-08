@@ -28,7 +28,7 @@ namespace Norse.Hosting.Web.Server.Tests;
 ///     migrated <c>norse_identity</c> (<see cref="WebServerHost.StartAsync(MachineAuthPostgresFixture, Action{Microsoft.AspNetCore.Hosting.IWebHostBuilder})" />, T14), driven
 ///     over the wire with a cookie jar standing in for the browser's. Every fact rides a gRPC channel; the two-factor
 ///     lifecycle, the passkey management lane and the anonymous sign-in methods also ride gRPC-Web through
-///     <see cref="Norse.Infrastructure.Web.Client.Grpc.GrpcWebCallInvoker" />, exactly as the WASM client composes it
+///     a <c>GrpcChannel</c> over <c>GrpcWebHandler</c>, exactly as the WASM client composes it
 ///     (<see cref="WireLane.GrpcWeb" />). The stamp validator runs on every
 ///     request there, so each fact that rotates the security stamp proves the rotation where a browser feels it: the
 ///     cookie from before the step is refused on its next call, and the refreshed one passes.

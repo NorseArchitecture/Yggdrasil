@@ -130,7 +130,9 @@ public sealed class WebServerBrowserRuntimeSmokeTests(WebServerBrowserFixture fi
 
 			var request = await requestCompletion.Task;
 			var contentType = request.Headers["content-type"];
-			contentType.ShouldStartWith("application/grpc-web+proto");
+			// application/grpc-web and application/grpc-web+proto are the same protocol (the gRPC-Web spec's
+			// default codec is proto); Grpc.Net.Client.Web's GrpcWebHandler sends the bare form.
+			contentType.ShouldStartWith("application/grpc-web");
 			TestContext.Current.TestOutputHelper?.WriteLine(
 				$"gRPC-Web request observed: {request.Method} {new Uri(request.Url).AbsolutePath}; " +
 				$"content-type={contentType}");
