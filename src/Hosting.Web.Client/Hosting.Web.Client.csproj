@@ -4,12 +4,11 @@
 		<BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
 		<NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
 		<StaticWebAssetProjectMode>Default</StaticWebAssetProjectMode>
-		<!-- The engines (HyperCast, HyperUuid) ship browser-wasm static archives and a NativeFileReference
-		     through their targets. The .NET 11 WASM SDK links them only when the wasm-tools workload is
-		     present; when it is absent the publish still succeeds, with a warning and a runtime that has
-		     no engine symbols, and the first cast or identifier throws in the browser. This property
-		     makes the missing workload a build error instead, and is what makes `dotnet workload restore`
-		     install it. Engines cut, 2026-10-09 (Glitnir spec §9). -->
+		<!-- The engines (HyperCast, HyperUuid) ship browser-wasm static archives wired through their own
+		     buildTransitive targets, which refuse a build without the wasm-tools workload (HYPERCAST002 /
+		     HYPERUUID002). They cannot ask for the workload themselves (the workload manifest is read
+		     before package targets import), so this property is what makes `dotnet workload restore`
+		     install it. -->
 		<WasmBuildNative>true</WasmBuildNative>
 	</PropertyGroup>
 
@@ -40,7 +39,7 @@
 			<Repo>Mimir</Repo>
 		</NorseRef>
 		<PackageReference Include="Grpc.Net.Client" />
-		<!-- Pull CPM versions of Norse.Primitives (Svartalfheim): the engines statically link into the WASM runtime -->
+		<!-- Pull CPM versions of Norse.Primitives (Svartalfheim) -->
 		<PackageReference Include="HyperCast" />
 		<PackageReference Include="HyperUuid" />
 		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
