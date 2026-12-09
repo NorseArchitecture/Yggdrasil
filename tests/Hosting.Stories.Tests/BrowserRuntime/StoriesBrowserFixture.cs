@@ -34,15 +34,7 @@ public sealed class StoriesBrowserFixture : IAsyncLifetime
 
 sealed class StoriesBrowserHostFixture : BrowserHostFixture<Program>;
 
-// Confirmed live (Task 6, 2026-08-22): the scoped-CSS redirect this policy used to allow no longer
-// occurs at all. Under WASM mode, the requested "Hosting.Stories.Client.styles.css" link didn't
-// carry the brand prefix and 302'd to "Norse.Hosting.Stories.Client.styles.css". Under Interactive
-// Server, IFramePage.razor references the bundle through @Assets[...], which resolves straight to
-// its fingerprinted path (e.g. "Norse.Hosting.Stories.{hash}.styles.css") with zero redirects --
-// live-verified against the running host across an outer load and a multi-canvas Docs page. The
-// base BrowserEvidence collector already fails on any *unaccepted* first-party redirect, so once
-// this policy accepts none, an unexpected regression back to a redirecting reference still fails
-// loudly; there is no longer a dedicated law to encode here.
+// Accepts no first-party redirect: the base BrowserEvidence collector fails on any it sees.
 sealed class StoriesBrowserEvidencePolicy() : BrowserEvidencePolicy("Stories");
 
 sealed class StoriesRuntimeAudit : IDisposable
@@ -191,12 +183,9 @@ sealed class StoriesRuntimeAudit : IDisposable
 	{
 		try
 		{
-			// Confirmed live (Task 6, 2026-08-22): this host serves "_framework/blazor.web.{hash}.js"
-			// (Blazor Web's unified script), never "_framework/blazor.webassembly.*" -- no .wasm
-			// runtime exists anywhere on this host. Exactly one such script request fires per
-			// top-level document/circuit ever created (the outer shell, and each canvas iframe on
-			// its first creation); a pooled canvas that is reused via client-side navigation fires
-			// none, matching the old WASM-era bootstrap-counting semantics this replaces.
+			// Exactly one "_framework/blazor.web.{hash}.js" request fires per top-level document/circuit
+			// ever created (the outer shell, and each canvas iframe on its first creation); a pooled
+			// canvas that is reused via client-side navigation fires none.
 			if (!TryGetFirstPartyUri(request.Url, out var uri) ||
 				!uri.AbsolutePath.StartsWith("/_framework/blazor.web.", StringComparison.Ordinal))
 				return;

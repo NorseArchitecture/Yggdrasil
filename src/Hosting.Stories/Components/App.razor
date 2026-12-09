@@ -3,7 +3,7 @@
 @using Norse.DesignSystem.Stories
 @using Norse.Infrastructure.Components.Theme.FluentUI
 @*
-    Spike note (Task 4, 2026-08-22): this indirection is load-bearing, not incidental. Putting
+    This indirection is load-bearing. Putting
     @rendermode directly on <BlazingStoryApp> makes ASP.NET Core treat it as the interactive-server
     render-mode boundary, which tries to JSON-serialize its parameters (Assemblies: IEnumerable
     <Assembly>) into the boundary marker — Assembly/TypeInfo is not JSON-serializable, and the
