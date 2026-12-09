@@ -253,6 +253,15 @@ public sealed class StoriesBrowserRuntimeSmokeTests(StoriesBrowserFixture fixtur
 							throw new BrowserFailure(
 								$"Case {caseName}: the notice named {held}; expected {destination}.");
 
+						// A notice in the page is not a notice a reader sees. The canvas body cannot be scrolled and
+						// most stories fill its height, so the whole notice must sit inside the visible canvas as
+						// submitted. Nothing before this line scrolls the frame, so this is what the reader gets.
+						await AwaitPlaywrightActionAsync(
+							page,
+							Assertions.Expect(frame.Locator(HeldNavigationSelector)).ToBeInViewportAsync(
+								new() { Ratio = 1, Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+							cancellationToken);
+
 						// The notice is catalog chrome: outside the story area, and wearing Bragi's scoped style,
 						// which proves the RCL's style bundle reaches the canvas page.
 						await AwaitPlaywrightActionAsync(
