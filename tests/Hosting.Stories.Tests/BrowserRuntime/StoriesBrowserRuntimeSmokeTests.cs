@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
@@ -13,6 +14,14 @@ public sealed class StoriesBrowserRuntimeSmokeTests(StoriesBrowserFixture fixtur
 	const string ColdRegisterValidationLink = "./?path=/story/authentication-register--validation-errors";
 	const string LoginLockedOutLink = "./?path=/story/authentication-login--locked-out";
 	const string LoginNotAllowedLink = "./?path=/story/authentication-login--not-allowed";
+	const string RegisterDefaultLink = "./?path=/story/authentication-register--default";
+	const string HeldNavigationSelector = "[data-story-navigation]";
+	const string PlaygroundEmail = "designer@example.com";
+	const string PlaygroundPassword = "aaaaaaaa";
+	const string CanvasMark = "register-default";
+	static readonly TimeSpan
+		_holdObservationWindow = TimeSpan.FromSeconds(10),
+		_holdPollInterval = TimeSpan.FromMilliseconds(100);
 
 	[Fact(Explicit = true, Timeout = 300_000)]
 	[SuppressMessage("Design", "CA1031:Do not catch general exception types",
@@ -199,6 +208,198 @@ public sealed class StoriesBrowserRuntimeSmokeTests(StoriesBrowserFixture fixtur
 					await audit.AppendFailureEvidenceAsync(TestName);
 				}
 				catch (Exception diagnosticFailure)
+				{
+					exception.Data["Stories detailed frame evidence"] = diagnosticFailure;
+				}
+			}
+			throw;
+		}
+	}
+
+	// Each playground Default whose success is a soft navigation. The destination is both where the frame
+	// goes when nothing stops it and what the notice must name. Register has a second acceptable
+	// observation: BlazingStory's fallback pushes /?path=/custom/scenarios straight after /.
+	[Theory(Explicit = true, Timeout = 300_000)]
+	[InlineData("register", RegisterDefaultLink, PlaygroundEmail, "/", "/?path=/custom/scenarios")]
+	[InlineData("forgot-password", "./?path=/story/authentication-forgot-password--default", PlaygroundEmail,
+		"/Account/ForgotPasswordConfirmation", null)]
+	[InlineData("reset-password", "./?path=/story/authentication-reset-password--default", PlaygroundEmail,
+		"/Account/ResetPasswordConfirmation", null)]
+	[InlineData("rename-passkey", "./?path=/story/account-rename-passkey--default", "Home desktop",
+		"/Account/Manage/Passkeys?status=passkey-updated", null)]
+	async Task A_playground_success_navigation_is_held_in_its_canvas(
+		string caseName,
+		string link,
+		string text,
+		string destination,
+		string? fallbackDestination)
+	{
+		await RunAuditedAsync(
+			$"{nameof(A_playground_success_navigation_is_held_in_its_canvas)}_{caseName}",
+			async (operation, audit) =>
+			{
+				var page = operation.Page;
+				fixture.CurrentState = $"<playground {caseName}>";
+				await operation.RunPhaseAsync(
+					$"Playground {caseName} holds its success navigation",
+					BrowserTimeouts.HostStartup,
+					async cancellationToken =>
+					{
+						var frame = await OpenDirectStoryAsync(page, fixture.Origin, link, cancellationToken);
+						await SubmitPlaygroundAsync(page, frame, text, cancellationToken);
+						var held = await AwaitHeldNavigationAsync(
+							page, frame, fixture.Origin, caseName, destination, fallbackDestination, cancellationToken);
+						if (held != destination)
+							throw new BrowserFailure(
+								$"Case {caseName}: the notice named {held}; expected {destination}.");
+
+						// The notice is catalog chrome: outside the story area, and wearing Bragi's scoped style,
+						// which proves the RCL's style bundle reaches the canvas page.
+						await AwaitPlaywrightActionAsync(
+							page,
+							Assertions.Expect(frame.Locator($".preview-story-area {HeldNavigationSelector}"))
+								.ToHaveCountAsync(0, new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+							cancellationToken);
+						await AwaitPlaywrightActionAsync(
+							page,
+							Assertions.Expect(frame.Locator(HeldNavigationSelector)).ToHaveCSSAsync(
+								"border-top-style",
+								"dashed",
+								new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+							cancellationToken);
+						await AwaitPlaywrightActionAsync(
+							page,
+							Assertions.Expect(frame.Locator(".preview-story-area form")).ToHaveCountAsync(
+								1,
+								new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+							cancellationToken);
+						var storyId = StoryIdFrom(new(fixture.Origin, link), link);
+						if (!IsStoryCanvasUrl(frame.Url, storyId))
+							throw new BrowserFailure(
+								$"Case {caseName}: the canvas is on {frame.Url}; required its story {storyId}.");
+						await AssertFrameLawAsync(page, link, audit, cancellationToken);
+					});
+			},
+			TestContext.Current.CancellationToken);
+	}
+
+	// The notice clears in the same iframe document, not merely in whichever canvas is visible next, and an
+	// in-canvas link click is held like a form's success hop. A -> B -> A under the pinned re-entry law: no
+	// new bootstrap, no beforeunload or pagehide.
+	[Fact(Explicit = true, Timeout = 300_000)]
+	async Task A_held_notice_clears_when_its_reused_canvas_moves_and_a_link_click_is_held()
+	{
+		await RunAuditedAsync(
+			nameof(A_held_notice_clears_when_its_reused_canvas_moves_and_a_link_click_is_held),
+			async (operation, audit) =>
+			{
+				var page = operation.Page;
+				fixture.CurrentState = "<reused canvas: Register held>";
+				IFrame? register = null;
+				await operation.RunPhaseAsync(
+					"Register holds its success navigation and its canvas is marked",
+					BrowserTimeouts.HostStartup,
+					async cancellationToken =>
+					{
+						await InstallLifecycleProbeAsync(page, cancellationToken);
+						register = await OpenDirectStoryAsync(page, fixture.Origin, RegisterDefaultLink, cancellationToken);
+						await SubmitPlaygroundAsync(page, register, PlaygroundEmail, cancellationToken);
+						await AwaitHeldNavigationAsync(
+							page, register, fixture.Origin, "reused-canvas-register", "/", "/?path=/custom/scenarios",
+							cancellationToken);
+						await MarkCanvasDocumentAsync(page, register, cancellationToken);
+						await ExpandStoryRootsAsync(page, cancellationToken);
+					});
+
+				fixture.CurrentState = "<reused canvas: A to B to A>";
+				await operation.RunPhaseAsync(
+					"The notice clears across a move inside the same canvas document",
+					BrowserTimeouts.HostStartup,
+					async cancellationToken =>
+					{
+						var checkpoint = audit.BeginCheckpoint();
+						await NavigateCatalogLinkAsync(page, ColdRegisterValidationLink, cancellationToken);
+						var validation = await AwaitStoryFrameAsync(page, ColdRegisterValidationLink, cancellationToken);
+						await AssertSameCanvasDocumentAsync(page, validation, ColdRegisterValidationLink, cancellationToken);
+						await AssertNoHeldNoticeAsync(page, validation, cancellationToken);
+
+						await NavigateCatalogLinkAsync(page, RegisterDefaultLink, cancellationToken);
+						register = await AwaitStoryFrameAsync(page, RegisterDefaultLink, cancellationToken);
+						await AssertSameCanvasDocumentAsync(page, register, RegisterDefaultLink, cancellationToken);
+						await AssertNoHeldNoticeAsync(page, register, cancellationToken);
+						await AwaitPlaywrightActionAsync(
+							page,
+							Assertions.Expect(register.Locator(".preview-story-area form")).ToHaveCountAsync(
+								1,
+								new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+							cancellationToken);
+						audit.AssertCheckpoint(
+							checkpoint,
+							"notice clears in a reused canvas",
+							RuntimeCheckpointLaw.PinnedReentry);
+					});
+
+				fixture.CurrentState = "<reused canvas: link click>";
+				await operation.RunPhaseAsync(
+					"An in-canvas link click is held and named",
+					BrowserTimeouts.StoryState,
+					async cancellationToken =>
+					{
+						var frame = register ?? throw new BrowserFailure("The Register canvas was never opened.");
+						await AwaitPlaywrightActionAsync(
+							page,
+							frame.Locator(".preview-story-area a[href=\"Account/Login\"]").ClickAsync(
+								new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+							cancellationToken);
+						var held = await AwaitHeldNavigationAsync(
+							page, frame, fixture.Origin, "reused-canvas-link", "/Account/Login", null, cancellationToken);
+						if (held != "/Account/Login")
+							throw new BrowserFailure($"The link notice named {held}; expected /Account/Login.");
+						await AssertFrameLawAsync(page, RegisterDefaultLink, audit, cancellationToken);
+					});
+			},
+			TestContext.Current.CancellationToken);
+	}
+
+	// The sweep's audit lifecycle, for an evidence run of its own. A failing body captures one last frame
+	// inventory while the page is still open; the evidence run then flushes its screenshot, trace and logs;
+	// and the audit's detailed inventory is appended to that run's frames.log.
+	async Task RunAuditedAsync(
+		string evidenceName,
+		Func<BrowserEvidence.BrowserOperation, StoriesRuntimeAudit, Task> body,
+		CancellationToken cancellationToken = default)
+	{
+		var evidence = await fixture.OpenEvidenceAsync(evidenceName);
+		StoriesRuntimeAudit? audit = null;
+		try
+		{
+			await evidence.ExecuteAsync(async operation =>
+			{
+				audit = new(operation.Page, fixture.Origin, () => fixture.CurrentState);
+				try
+				{
+					await body(operation, audit);
+				}
+				catch
+				{
+					await audit.TryCaptureFrameInventoryAsync();
+					throw;
+				}
+				finally
+				{
+					audit.Dispose();
+				}
+			}, StoriesBrowserFixture.CreateEvidencePolicy()).WaitAsync(cancellationToken);
+		}
+		catch (Exception exception)
+		{
+			if (audit is not null)
+			{
+				try
+				{
+					await audit.AppendFailureEvidenceAsync(evidenceName);
+				}
+				catch (Exception diagnosticFailure) when (diagnosticFailure is IOException or UnauthorizedAccessException)
 				{
 					exception.Data["Stories detailed frame evidence"] = diagnosticFailure;
 				}
@@ -612,6 +813,153 @@ public sealed class StoriesBrowserRuntimeSmokeTests(StoriesBrowserFixture fixtur
 				cancellationToken);
 		}
 	}
+
+	// Waits for the form to accept a submit (a statically rendered form offers none: Disabled="!CanSubmit"),
+	// fills its first text input and every password field, and submits.
+	static async Task SubmitPlaygroundAsync(
+		IPage page,
+		IFrame frame,
+		string text,
+		CancellationToken cancellationToken = default)
+	{
+		var story = frame.Locator(".preview-story-area");
+		var submit = story.Locator("form :is(button, fluent-button)[type=submit]:not([disabled])").First;
+		await AwaitPlaywrightActionAsync(
+			page,
+			Assertions.Expect(submit).ToBeVisibleAsync(
+				new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+			cancellationToken);
+		await AwaitPlaywrightActionAsync(
+			page,
+			story.Locator("form input:not([type=password]):not([type=hidden]):visible").First.FillAsync(
+				text,
+				new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+			cancellationToken);
+		var passwords = story.Locator("form input[type=password]");
+		var passwordCount = await AwaitPlaywrightResultAsync(page, passwords.CountAsync(), cancellationToken);
+		for (var index = 0; index < passwordCount; index++)
+			await AwaitPlaywrightActionAsync(
+				page,
+				passwords.Nth(index).FillAsync(
+					PlaygroundPassword,
+					new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+				cancellationToken);
+		await AwaitPlaywrightActionAsync(
+			page,
+			submit.ClickAsync(new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+			cancellationToken);
+	}
+
+	// The canvas page is this host's /iframe.html: origin and path both. Another origin's /iframe.html is a
+	// departure like any other.
+	static bool IsCanvasPage(Uri origin, Uri location) =>
+		SameUri(location, origin, UriComponents.Scheme | UriComponents.HostAndPort) &&
+		location.AbsolutePath == "/iframe.html";
+
+	static bool SameUri(Uri left, Uri right, UriComponents components) =>
+		Uri.Compare(left, right, components, UriFormat.Unescaped, StringComparison.Ordinal) == 0;
+
+	// Three outcomes, never merged. The notice: returns what it names. The frame leaving the canvas page:
+	// fails, saying whether it went where this case goes when nothing stops it. Neither within the window:
+	// inconclusive -- a timeout cannot tell a submit that never dispatched from a guard that blocked without
+	// rendering its notice, so the failure carries what the canvas rendered.
+	//
+	// A departure is expected only when the whole destination matches: the destinations are resolved against
+	// the host's own origin and compared on scheme, host, effective port, path and query. The expected path
+	// on another origin is an unexpected destination.
+	static async Task<string> AwaitHeldNavigationAsync(
+		IPage page,
+		IFrame frame,
+		Uri origin,
+		string caseName,
+		string destination,
+		string? fallbackDestination,
+		CancellationToken cancellationToken = default)
+	{
+		const UriComponents WholeDestination =
+			UriComponents.Scheme | UriComponents.HostAndPort | UriComponents.PathAndQuery;
+		Uri expected = new(origin, destination);
+		Uri? fallback = fallbackDestination is null ?
+			null :
+			new(origin, fallbackDestination);
+		var notice = frame.Locator(HeldNavigationSelector);
+		var window = Stopwatch.StartNew();
+		while (window.Elapsed < _holdObservationWindow)
+		{
+			if (!Uri.TryCreate(frame.Url, UriKind.Absolute, out var location) || !IsCanvasPage(origin, location))
+			{
+				var isExpected = location is not null &&
+					(SameUri(location, expected, WholeDestination) ||
+						(fallback is not null && SameUri(location, fallback, WholeDestination)));
+				throw new BrowserFailure(isExpected ?
+					$"Case {caseName}: the canvas left its story for its expected destination {frame.Url}." :
+					$"Case {caseName}: the canvas left its story for an unexpected destination {frame.Url}; expected {expected.AbsoluteUri}.");
+			}
+
+			if (await AwaitPlaywrightResultAsync(page, notice.CountAsync(), cancellationToken) > 0)
+				return await AwaitPlaywrightResultAsync(
+					page,
+					notice.First.GetAttributeAsync(
+						"data-story-navigation",
+						new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+					cancellationToken) ?? "<no value>";
+
+			await Task.Delay(_holdPollInterval, cancellationToken);
+		}
+
+		var story = frame.Locator(".preview-story-area");
+		var rendered = await AwaitPlaywrightResultAsync(
+			page,
+			story.InnerTextAsync(new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+			cancellationToken);
+		var fields = await AwaitPlaywrightResultAsync(
+			page,
+			story.Locator("form input:not([type=password]):not([type=hidden])").EvaluateAllAsync<string[]>(
+				"inputs => inputs.map(input => `${input.type}=${input.value}`)"),
+			cancellationToken);
+		throw new BrowserFailure(
+			$"""
+			Case {caseName}: inconclusive -- the submit produced neither a notice nor a navigation within {_holdObservationWindow.TotalSeconds:F0}s.
+			Rendered story: {rendered}
+			Fields: {string.Join(", ", fields)}
+			""");
+	}
+
+	static async Task MarkCanvasDocumentAsync(
+		IPage page,
+		IFrame frame,
+		CancellationToken cancellationToken = default) =>
+		await AwaitPlaywrightActionAsync(
+			page,
+			frame.EvaluateAsync($"() => {{ window.__norseCanvasMark = '{CanvasMark}'; }}"),
+			cancellationToken);
+
+	// A different iframe with no notice proves nothing about clearing: the mark must have survived the move.
+	static async Task AssertSameCanvasDocumentAsync(
+		IPage page,
+		IFrame frame,
+		string state,
+		CancellationToken cancellationToken = default)
+	{
+		var mark = await AwaitPlaywrightResultAsync(
+			page,
+			frame.EvaluateAsync<string?>("() => window.__norseCanvasMark ?? null"),
+			cancellationToken);
+		if (mark != CanvasMark)
+			throw new BrowserFailure(
+				$"State {state}: canvas not reused -- the active canvas document carries mark {mark ?? "<none>"}.");
+	}
+
+	static async Task AssertNoHeldNoticeAsync(
+		IPage page,
+		IFrame frame,
+		CancellationToken cancellationToken = default) =>
+		await AwaitPlaywrightActionAsync(
+			page,
+			Assertions.Expect(frame.Locator(HeldNavigationSelector)).ToHaveCountAsync(
+				0,
+				new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
+			cancellationToken);
 
 	static string EscapeCssAttribute(string value) =>
 		value.Replace("\\", "\\\\", StringComparison.Ordinal)

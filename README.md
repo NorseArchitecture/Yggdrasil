@@ -107,7 +107,7 @@ flowchart BT
 - **`Hosting.Web.Client`** — the browser: a cookie-credentialed gRPC-Web channel to the generated client proxies (`AddNorseGrpcClients()`), `OutcomeClientInterceptor` decoding wire failures back into `Outcome<T>`, and FluentUI theming seeded from Naglfar's token package.
 - **`Hosting.Web.Components`** — the shared page shell (layout, nav, template pages, circuit safety net). Realm components arrive by the drop-in law: referencing the assembly *is* the registration — Mímir's `CountryLookup` page routed and served with no host edit beyond its nav entry.
 - **`Hosting.Migrations.Service`** — the permanent three-line migrations deployable: `AddNorseMigrations()` discovers every contributor at compile time, runs them against Postgres, and exits clean. New bounded contexts join by reference, never by edit.
-- **`Hosting.Stories`** — the BlazingStory catalog host for Bragi's `DesignSystem.Stories`, Blazor Interactive Server, also exposing an MCP endpoint (`AddBlazingStoryMcpServer()`/`MapBlazingStoryMcp()`), published to `ghcr.io/norsearchitecture/hosting/stories`.
+- **`Hosting.Stories`** — the BlazingStory catalog host for Bragi's `DesignSystem.Stories`, Blazor Interactive Server, also exposing an MCP endpoint (`AddBlazingStoryMcpServer()`/`MapBlazingStoryMcp()`), handing BlazingStory Bragi's `StoryCanvasLayout` as the canvas layout so a story's own navigation cannot move the preview off its story, published to `ghcr.io/norsearchitecture/hosting/stories`.
 - **`Hosting.Worker`** — the one genuine stub left, waiting on the hosting abstractions from Asgard and Midgard.
 
 ## Status

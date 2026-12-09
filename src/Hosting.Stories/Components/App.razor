@@ -1,6 +1,7 @@
 @using BlazingStory.Components
 @using Microsoft.FluentUI.AspNetCore.Components
 @using Norse.DesignSystem.Stories
+@using Norse.DesignSystem.Stories.Shell
 @using Norse.Infrastructure.Components.Theme.FluentUI
 @*
     This indirection is load-bearing. Putting
@@ -14,4 +15,4 @@
 *@
 <NorseFluentDesignTheme/>
 <FluentProviders/>
-<BlazingStoryApp Assemblies="[typeof(AssemblyMarker).Assembly]"/>
+<BlazingStoryApp Assemblies="[typeof(AssemblyMarker).Assembly]" DefaultLayout="typeof(StoryCanvasLayout)"/>
