@@ -221,18 +221,10 @@ public sealed class StoriesBrowserRuntimeSmokeTests(StoriesBrowserFixture fixtur
 		await AwaitPlaywrightActionAsync(page, install, cancellationToken);
 	}
 
-	// Confirmed live (Task 6, 2026-08-22): Norse.Hosting.BrowserTesting.FrameworkRequestQuiescence
-	// (shared with Hosting.Web.Server.Tests) waits for a *successful .wasm response* before
-	// declaring the framework quiescent -- a WASM-boot-specific signal this host can never satisfy,
-	// since it never serves any .wasm asset at all (Interactive Server only, confirmed against the
-	// real running host: zero ".wasm" requests across an outer load and a multi-canvas Docs page).
-	// Calling it here would deadlock every cold direct navigation until the phase budget expired.
-	// The replacement below performs the direct navigation itself, then defers the actual
-	// "is this circuit really up" proof to AwaitStoryFrameAsync (which now also asserts the
-	// _blazing_story_ready_for_visible marker) and, immediately after this call returns, to
-	// AssertRequiredDriverCompleteAsync -- a real JS-interop round trip through the connected
-	// SignalR circuit is strictly stronger evidence of "booted" than the old network-quiescence
-	// heuristic.
+	// Navigates directly, then leaves the "is this circuit really up" proof to AwaitStoryFrameAsync
+	// (the _blazing_story_ready_for_visible marker) and, immediately after this call returns, to
+	// AssertRequiredDriverCompleteAsync -- a real JS-interop round trip through the connected SignalR
+	// circuit.
 	static async Task<IFrame> OpenDirectStoryAsync(
 		IPage page,
 		Uri origin,
@@ -494,22 +486,17 @@ public sealed class StoriesBrowserRuntimeSmokeTests(StoriesBrowserFixture fixtur
 				"story",
 				new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
 			cancellationToken);
-		// Render-mode-agnostic (Task 4's findings, confirmed live under Interactive Server, Task 6):
 		// BlazingStoryApp's own JS adds this class to the canvas document's <html> once fonts/styles
-		// finish loading and frame-size adjustment settles. Reused unchanged from the WASM-era
-		// design as the definitive "canvas really rendered" signal.
+		// finish loading and frame-size adjustment settles: the definitive "canvas really rendered" signal.
 		await AwaitPlaywrightActionAsync(
 			page,
 			Assertions.Expect(frame.Locator("html._blazing_story_ready_for_visible")).ToHaveCountAsync(
 				1,
 				new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
 			cancellationToken);
-		// Confirmed live (Task 6, 2026-08-22): this host never renders a "#app" mount div anywhere
-		// -- that was the WASM-era client-side mount point (Blazor.start() attaches to it); Blazor
-		// Server renders the component tree directly. ".preview-story-area" is BlazingStory's own
-		// generic wrapper around a rendered story's content, present and populated for every story
-		// type verified live (a plain fake-driven form and a markup-only Loader primitive alike),
-		// so it replaces "#app" as the render-mode-agnostic "canvas has real content" signal.
+		// ".preview-story-area" is BlazingStory's own generic wrapper around a rendered story's content,
+		// populated for every story type (a fake-driven form and a markup-only primitive alike): the
+		// "canvas has real content" signal.
 		await AwaitPlaywrightActionAsync(
 			page,
 			Assertions.Expect(frame.Locator(".preview-story-area > *")).Not.ToHaveCountAsync(
@@ -621,11 +608,6 @@ public sealed class StoriesBrowserRuntimeSmokeTests(StoriesBrowserFixture fixtur
 			await AwaitPlaywrightActionAsync(
 				page,
 				Assertions.Expect(frame.Locator("#blazor-error-ui .reload")).ToBeHiddenAsync(
-					new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
-				cancellationToken);
-			await AwaitPlaywrightActionAsync(
-				page,
-				Assertions.Expect(frame.Locator(".loading-progress")).ToBeHiddenAsync(
 					new() { Timeout = BrowserTimeouts.PlaywrightStoryStateMilliseconds }),
 				cancellationToken);
 		}

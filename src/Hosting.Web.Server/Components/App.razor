@@ -33,11 +33,9 @@
     [CascadingParameter] HttpContext HttpContext { get; set; } = null!;
 
     @*
-        /Account/* rides plain InteractiveAuto again (sidestep reverted 2026-08-05): the two defects
-        that made Auto's WASM half unfit for identity pages are both fixed — the server now serializes
-        auth state to the client (AddAuthenticationStateSerialization), and the WASM gRPC-Web path
-        dispatches through Midgard's GrpcWebCallInvoker. Himinbjörg's one remaining page, the external-login
-        callback, still opts out of interactive routing entirely, so it takes the null/static branch regardless.
+        /Account/* rides plain InteractiveAuto: the server serializes auth state to the client
+        (AddAuthenticationStateSerialization). Himinbjörg's one remaining page, the external-login callback,
+        opts out of interactive routing entirely, so it takes the null/static branch.
     *@
     IComponentRenderMode? PageRenderMode =>
         HttpContext.AcceptsInteractiveRouting() ? InteractiveAuto : null;

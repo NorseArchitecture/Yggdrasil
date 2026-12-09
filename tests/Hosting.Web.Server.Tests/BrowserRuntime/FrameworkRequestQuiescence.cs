@@ -1,8 +1,9 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Playwright;
+using Norse.Hosting.BrowserTesting;
 
-namespace Norse.Hosting.BrowserTesting;
+namespace Norse.Hosting.Web.Server.Tests.BrowserRuntime;
 
 static class FrameworkRequestQuiescence
 {
